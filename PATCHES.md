@@ -65,3 +65,16 @@ payload = file[0x0e : 0x0e+payload_len]，crc32 为标准 zlib.crc32
 patch2 三个成品使用不同版本号：N=6 → 1.3.8.4，N=5 → 1.3.8.5，N=4 → 1.3.8.6
 （文件名 `rb8p-1.3.8.4-patch2-lowlat-6.bin` 等）。patch1 仍为 1.3.8.3。
 `0x1c0b18` 处的 `1236` 在官方版与民间版中都存在，判断为无关数据，未改动。
+
+## 累积构建（当前使用方式）
+
+补丁 1、2 以及后续补丁统一合并进**同一个固件**，由 `tools/build_all.py` 构建：
+
+```
+python -I tools/build_all.py <基底民间版.bin> <输出.bin>
+python -I tools/verify_fw.py <基底民间版.bin> <输出.bin>
+```
+
+当前内容：补丁 1（ANC 淡入淡出）+ 补丁 2（低延迟 N=6），版本号 1.3.8.4，输出名 `rb8p-1.3.8.4-custom.bin`。
+新增补丁在 `PATCH_FUNCS` 中追加，补丁之间偏移不得重叠；补丁集合变化时更新 `VERSION`。
+旧的 patch1_anc_fade.py / patch2_lowlat.py 已被 build_all.py 取代。
