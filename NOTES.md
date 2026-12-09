@@ -40,3 +40,32 @@
 - 取得设备 audio section 实际内容（或 ANC 默认配置结构）
 - 反汇编 `_anc_cmd_control`（`0x132560` 附近）确认 `pctool_anc_config_t` 布局
 - 需要测量（外置假人/麦克风）才能对 FF/FB 滤波器做有依据的调整
+
+## 5. ANC 通道逆向结果（第二轮）
+
+### 5.1 ANC 配置分区（不在 OTA 镜像内）
+- 位置：flash 映射 `0x287ee000`，大小 0x10000（`0x287fe000` 为末端），由 `anc_section_init` 注册 NOR flash 模块；`audio section`（EQ/DRC/限幅/HFP 等）另在 `0x284e0000`。
+- 头部（`anccfg_loadfrom_audsec`，镜像偏移 ~0x131640）：
+  - `+0x00` u16 magic = `0xDAD1`（ANC 分区；普通 audio section 为 `0xBE57`）
+  - `+0x02` u16 version
+  - `+0x04` u32 crc32，范围：`+0x10` 起长度 `0xFFEC`
+  - `+0x10` device，`+0x14` cfg_len（audio section）
+  - `+0x40` 起为配置数据
+- `sizeof(pctool_anc_config_t)=0xD480 = 20 × 0xAA0`：20 个 ANC 配置槽，每槽 0xAA0 字节（2720B）。
+  - 第一张指针表：槽 0..19，按掩码 `0x2001` 跳过槽 0 与槽 13。
+  - 第二张指针表：19 项，同样以 0xAA0 为步长。
+  - `PCTOOL_AUDSEC_RESERVED_LEN = 0x2B40`。
+- 指针直接指向 flash（XIP），只读；固件运行时不会改写。
+- CRC 函数：`0x2c0d0d18`（crc32(init,ptr,len)）。
+
+### 5.2 运行时写入通道
+- `anc_handle_received_data`（`0x133758/0x133770` 附近）接收 `ANC_WRITE_START / ANC_WRITE_DATA / ANC_FIR_WRITE_DATA`，带 CRC 校验（"Bad CRC"），双缓冲，结果通过 `anc_section_nv_write` 落 flash。
+- `_anc_cmd_control` 在 `0x1349e0` 附近；`anc_switch_byspp` 在 `0x132238`。
+
+### 5.3 与第三方 App 的关系
+- MXGA 的技能文档明确拒绝"原始 TOTA / 任意地址写入 / 跳过校验"，只做 EQ 刷写与固件刷写，没有 ANC 分区读写能力。
+- 民间补丁 `0x4055ac` 是 EQ 默认表的指针表，同样与 ANC 无关。
+
+### 5.4 结论
+- 仅修改固件 .bin 无法提升 ANC 滤波效果：真正的 FF/FB 系数在 `0x287ee000` 分区。
+- 要继续，需要设备上该 64KB 分区的实际内容（或 ANC 工具读出的配置）。
