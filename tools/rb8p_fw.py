@@ -51,12 +51,21 @@ def compress_block(raw):
     return best[:5] + b'\xff' * 8 + best[13:]
 
 
-def build(orig_path, patches, out_path=None):
-    """patches: list of (image_offset, bytes). Returns new file bytes."""
+VER_STR_OFF = 0x3e9dad   # ascii digits of "TWS_SW_VER 1383" inside the image
+
+
+def build(orig_path, patches, out_path=None, version=None):
+    """patches: list of (image_offset, bytes). version: 4-digit string like '1384'
+    (sets header bytes 4..5 as BCD and the TWS_SW_VER string). Returns new file bytes."""
     d, blocks, raws, end = unpack(orig_path)
     img = bytearray(b''.join(raws))
     for off, data in patches:
         img[off:off + len(data)] = data
+    if version is not None:
+        assert len(version) == 4 and version.isdigit()
+        assert bytes(img[VER_STR_OFF - 11:VER_STR_OFF]) == b'TWS_SW_VER ', 'version string not found'
+        img[VER_STR_OFF:VER_STR_OFF + 4] = version.encode()
+        d = d[:4] + bytes.fromhex(version) + d[6:]
     newblocks = []
     for i, b in enumerate(blocks):
         raw = bytes(img[i * BLOCK:(i + 1) * BLOCK])
